@@ -1,0 +1,7 @@
+flet
+numpy
+pandas
+geopandas
+matplotlib
+networkx
+mysql-connector-python
