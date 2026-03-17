@@ -7,14 +7,12 @@ from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtCore import QUrl
 from .navigation import load_campus_map, find_route, create_route_map, campus_buildings
 from .campus_ai import CampusAI
+import sqlite3
 
 class DashboardWindow(QWidget):
-    def __init__(self):
+    def __init__(self, current_user):
         super().__init__()
-        # Runtime import for current_user to avoid circular import
-        import importlib
-        login_module = importlib.import_module("app.gui.login")
-        self.current_user = login_module.current_user
+        self.current_user = current_user
 
         self.setWindowTitle(f"Campus Navigation - PiYuGo ni Mel [{self.current_user}]")
         self.graph = load_campus_map()
@@ -197,27 +195,29 @@ class DashboardWindow(QWidget):
     # =================== Settings & Logout ===================
     def open_settings(self):
         from .settings import SettingsWindow
-        import importlib
-        login_module = importlib.import_module("app.gui.login")
-        self.settings_window = SettingsWindow(current_user=login_module.current_user)
+        from app.database import database
+
+        self.settings_window = SettingsWindow(current_user=self.current_user)
         self.settings_window.theme_changed.connect(self.apply_theme)
         self.settings_window.show()
 
     def apply_theme(self, theme=None):
-        from .login import users_db
-        if theme is None:
-            theme = users_db[self.current_user]['theme']
-        if theme == "dark":
+        from app.database import database
+        db_path = os.path.join(os.path.dirname(__file__), "../database/piyugo.db")
+        conn = sqlite3.connect(db_path)
+        cursor = conn.cursor()
+        cursor.execute("SELECT theme FROM users WHERE username=?", (self.current_user,))
+        result = cursor.fetchone()
+        conn.close()
+
+        current_theme = theme or (result[0] if result else "light")
+        if current_theme == "dark":
             self.setStyleSheet("background-color: #2b2b2b; color: #f0f0f0;")
         else:
-            self.setStyleSheet("")
+            self.setStyleSheet("background-color: #B0E4CC; color: #091413;")
 
     def logout(self):
         from .login import LoginWindow
-        import importlib
-        login_module = importlib.import_module("app.gui.login")
-        login_module.current_user = None
-
         reply = QMessageBox.question(self, "Logout", "Are you sure you want to logout?",
                                      QMessageBox.Yes | QMessageBox.No)
         if reply == QMessageBox.Yes:
