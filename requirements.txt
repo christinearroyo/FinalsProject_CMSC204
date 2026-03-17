@@ -1,7 +1,5 @@
-flet
-numpy
-pandas
-geopandas
-matplotlib
+PyQt5
+PyQtWebEngine
+osmnx
 networkx
-mysql-connector-python
+folium

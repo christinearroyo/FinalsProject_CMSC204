@@ -1,8 +1,14 @@
+import os
 import osmnx as ox
 import networkx as nx
 import folium
+from shapely.geometry import Polygon, Point
 
-# Campus building coordinates (added Gate1 and Gate2)
+# Absolute path to map.osm
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))  # app/gui
+MAP_PATH = os.path.join(BASE_DIR, "../maps/map.osm")    # app/maps/map.osm
+
+# Campus building coordinates
 campus_buildings = {
     "CCS": [14.262205, 121.397252],
     "CIT": [14.263499, 121.396222],
@@ -35,53 +41,52 @@ campus_buildings = {
     "Gate2": [14.263746, 121.398545]
 }
 
+# Rough polygon covering campus
+campus_polygon = Polygon([
+    (14.261500, 121.395800),
+    (14.261500, 121.399000),
+    (14.264000, 121.399000),
+    (14.264000, 121.395800)
+])
+
 def load_campus_map():
-    """
-    Load campus OSM map graph.
-    Make sure map.osm is exported from OpenStreetMap for your campus area.
-    """
-    graph = ox.graph_from_xml("map.osm", simplify=True)
-    return graph
+    """Load OSM graph restricted to campus polygon"""
+    G = ox.graph_from_xml(MAP_PATH, simplify=True)
+    nodes_inside = [n for n, data in G.nodes(data=True)
+                    if campus_polygon.contains(Point(data['y'], data['x']))]
+    G_sub = G.subgraph(nodes_inside).copy()
+    return G_sub
 
 def find_route(graph, start_lat, start_lon, end_lat, end_lon):
-    """
-    Find the shortest route between two points using NetworkX and OSMnx.
-    """
+    """Shortest path restricted to campus graph"""
     start_node = ox.distance.nearest_nodes(graph, start_lon, start_lat)
     end_node = ox.distance.nearest_nodes(graph, end_lon, end_lat)
-
     route = nx.shortest_path(graph, start_node, end_node, weight="length")
     return route
 
-def create_route_map(graph, route, start_name=None, end_name=None):
-    """
-    Generate a responsive Folium map that fits the right side and resizes automatically.
-    """
-    # Center map on campus or route
-    if not route:
-        avg_lat = sum(lat for lat, lon in campus_buildings.values()) / len(campus_buildings)
-        avg_lon = sum(lon for lat, lon in campus_buildings.values()) / len(campus_buildings)
-        m = folium.Map(location=[avg_lat, avg_lon], zoom_start=17, control_scale=True)
-    else:
+def create_route_map(graph, route=None, start_name=None, end_name=None, zoom_start=17, single_marker=None):
+    """Generate folium map"""
+    if route:
         route_coords = [(graph.nodes[n]['y'], graph.nodes[n]['x']) for n in route]
         center_lat = sum(lat for lat, lon in route_coords) / len(route_coords)
         center_lon = sum(lon for lat, lon in route_coords) / len(route_coords)
-        m = folium.Map(location=[center_lat, center_lon], zoom_start=17, control_scale=True)
+        m = folium.Map(location=[center_lat, center_lon], zoom_start=zoom_start)
+        folium.PolyLine(route_coords, weight=5, color="blue").add_to(m)
+        folium.Marker(route_coords[0], popup=f"Start: {start_name}", icon=folium.Icon(color="green")).add_to(m)
+        folium.Marker(route_coords[-1], popup=f"Destination: {end_name}", icon=folium.Icon(color="red")).add_to(m)
+    else:
+        if single_marker:
+            lat, lon, name = single_marker
+            m = folium.Map(location=[lat, lon], zoom_start=zoom_start)
+            folium.Marker([lat, lon], popup=name, icon=folium.Icon(color="red")).add_to(m)
+        else:
+            avg_lat = sum(lat for lat, lon in campus_buildings.values()) / len(campus_buildings)
+            avg_lon = sum(lon for lat, lon in campus_buildings.values()) / len(campus_buildings)
+            m = folium.Map(location=[avg_lat, avg_lon], zoom_start=zoom_start)
 
-        # Draw route
-        folium.PolyLine(route_coords, weight=4, color="blue", opacity=0.7).add_to(m)
-        # Start marker
-        folium.Marker(route_coords[0], popup=f"Start: {start_name}" if start_name else "Start",
-                      icon=folium.Icon(color="green", icon="play")).add_to(m)
-        # Destination marker
-        folium.Marker(route_coords[-1], popup=f"Destination: {end_name}" if end_name else "Destination",
-                      icon=folium.Icon(color="red", icon="flag")).add_to(m)
-
-    # Add all campus buildings as smaller blue circles
+    # Draw all campus buildings
     for name, coords in campus_buildings.items():
-        folium.CircleMarker(location=coords, radius=4, color="blue",
-                            fill=True, fill_opacity=0.6, popup=name).add_to(m)
+        folium.CircleMarker(location=coords, radius=4, color="blue", fill=True, popup=name).add_to(m)
 
-    # Save map
     m.save("route.html")
     return "route.html"
