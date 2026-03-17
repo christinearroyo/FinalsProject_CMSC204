@@ -1,7 +1,7 @@
 import os
 from PyQt5.QtWidgets import (
     QWidget, QHBoxLayout, QVBoxLayout, QLabel, QComboBox, QPushButton,
-    QTextEdit, QLineEdit, QListWidget, QListWidgetItem
+    QTextEdit, QLineEdit, QListWidget, QListWidgetItem, QMessageBox
 )
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtCore import QUrl
@@ -11,11 +11,14 @@ from .campus_ai import CampusAI
 class DashboardWindow(QWidget):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Campus Navigation - PiYuGo ni Mel")
+        # Runtime import for current_user to avoid circular import
+        import importlib
+        login_module = importlib.import_module("app.gui.login")
+        self.current_user = login_module.current_user
 
+        self.setWindowTitle(f"Campus Navigation - PiYuGo ni Mel [{self.current_user}]")
         self.graph = load_campus_map()
         self.ai = CampusAI()
-
         self.favorites = set()
         self.current_route = []
         self.map_center = None
@@ -23,9 +26,14 @@ class DashboardWindow(QWidget):
 
         self.init_ui()
         self.setMinimumSize(1200, 700)
+        self.apply_theme()  # Apply user's saved theme
 
+    # =================== UI ===================
     def init_ui(self):
+        # Map view
         self.webview = QWebEngineView()
+
+        # Navigation controls
         self.start_combo = QComboBox()
         self.start_combo.addItems(campus_buildings.keys())
         self.end_combo = QComboBox()
@@ -33,6 +41,7 @@ class DashboardWindow(QWidget):
         self.route_btn = QPushButton("Generate Route")
         self.route_btn.clicked.connect(self.generate_route)
 
+        # Search & favorites
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Search building...")
         self.search_input.returnPressed.connect(self.search_building)
@@ -42,6 +51,7 @@ class DashboardWindow(QWidget):
         self.add_fav_btn = QPushButton("Add to Favorites")
         self.add_fav_btn.clicked.connect(self.add_favorite)
 
+        # Map controls
         self.zoom_in_btn = QPushButton("Zoom In")
         self.zoom_in_btn.clicked.connect(lambda: self.change_zoom(1))
         self.zoom_out_btn = QPushButton("Zoom Out")
@@ -49,12 +59,20 @@ class DashboardWindow(QWidget):
         self.reset_btn = QPushButton("Reset View")
         self.reset_btn.clicked.connect(self.reset_map)
 
+        # AI chat
         self.chat_display = QTextEdit()
         self.chat_display.setReadOnly(True)
         self.chat_input = QLineEdit()
         self.chat_input.setPlaceholderText("Ask Manuel...")
         self.chat_input.returnPressed.connect(self.ask_ai)
 
+        # Settings & Logout
+        self.settings_btn = QPushButton("Settings")
+        self.settings_btn.clicked.connect(self.open_settings)
+        self.logout_btn = QPushButton("Logout")
+        self.logout_btn.clicked.connect(self.logout)
+
+        # Sidebar layout
         sidebar = QVBoxLayout()
         sidebar.addWidget(QLabel("Select Start"))
         sidebar.addWidget(self.start_combo)
@@ -74,14 +92,17 @@ class DashboardWindow(QWidget):
         sidebar.addWidget(self.chat_display)
         sidebar.addWidget(self.chat_input)
         sidebar.addStretch()
+        sidebar.addWidget(self.settings_btn)
+        sidebar.addWidget(self.logout_btn)
 
         main_layout = QHBoxLayout()
         main_layout.addLayout(sidebar, 1)
         main_layout.addWidget(self.webview, 4)
         self.setLayout(main_layout)
+
         self.load_map()
 
-    # =========================================================
+    # =================== Map & Navigation ===================
     def load_map(self, route=None, center=None, zoom=None, single_marker=None):
         self.current_route = route or []
         if center:
@@ -124,7 +145,6 @@ class DashboardWindow(QWidget):
         self.load_map()
         self.chat_display.append("Manuel: Map reset")
 
-    # =========================================================
     def search_building(self):
         name = self.search_input.text()
         if name in campus_buildings:
@@ -152,7 +172,7 @@ class DashboardWindow(QWidget):
             self.load_map(route=None, center=(lat, lon), zoom=19, single_marker=(lat, lon, name))
             self.chat_display.append(f"Manuel: Showing favorite {name}")
 
-    # =========================================================
+    # =================== AI Assistant ===================
     def ask_ai(self):
         question = self.chat_input.text()
         self.chat_display.append("You: " + question)
@@ -173,3 +193,34 @@ class DashboardWindow(QWidget):
         else:
             self.chat_display.append("Manuel: Sorry, di ko maintindihan 😅")
         self.chat_input.clear()
+
+    # =================== Settings & Logout ===================
+    def open_settings(self):
+        from .settings import SettingsWindow
+        import importlib
+        login_module = importlib.import_module("app.gui.login")
+        self.settings_window = SettingsWindow(current_user=login_module.current_user)
+        self.settings_window.theme_changed.connect(self.apply_theme)
+        self.settings_window.show()
+
+    def apply_theme(self, theme=None):
+        from .login import users_db
+        if theme is None:
+            theme = users_db[self.current_user]['theme']
+        if theme == "dark":
+            self.setStyleSheet("background-color: #2b2b2b; color: #f0f0f0;")
+        else:
+            self.setStyleSheet("")
+
+    def logout(self):
+        from .login import LoginWindow
+        import importlib
+        login_module = importlib.import_module("app.gui.login")
+        login_module.current_user = None
+
+        reply = QMessageBox.question(self, "Logout", "Are you sure you want to logout?",
+                                     QMessageBox.Yes | QMessageBox.No)
+        if reply == QMessageBox.Yes:
+            self.login_window = LoginWindow()
+            self.login_window.show()
+            self.close()
