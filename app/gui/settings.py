@@ -12,8 +12,10 @@ class SettingsWindow(QWidget):
         self.current_user = current_user
         self.setWindowTitle("Settings")
         self.setGeometry(250, 250, 400, 450)
+        self.theme = "light"  # default
         self.db_path = os.path.join(os.path.dirname(__file__), "../database/piyugo.db")
         self.init_ui()
+        self.apply_theme()  # Apply current theme
 
     def init_ui(self):
         self.layout = QVBoxLayout()
@@ -34,6 +36,8 @@ class SettingsWindow(QWidget):
             username, password, theme, profile_pic = result
         else:
             username, password, theme, profile_pic = self.current_user, "", "light", None
+
+        self.theme = theme
 
         # Profile pic
         self.pic_label = QLabel()
@@ -57,20 +61,22 @@ class SettingsWindow(QWidget):
         self.password_edit.setEchoMode(QLineEdit.Password)
         self.layout.addWidget(self.password_edit)
 
-        # Theme
+        # Theme selection
         self.layout.addWidget(QLabel("Select Theme:"))
         self.theme_combo = QComboBox()
         self.theme_combo.addItems(["Light", "Dark"])
         self.theme_combo.setCurrentText(theme.capitalize())
+        self.theme_combo.currentTextChanged.connect(self.on_theme_change)
         self.layout.addWidget(self.theme_combo)
 
-        # Save
+        # Save button
         self.save_btn = QPushButton("Save Changes")
         self.save_btn.clicked.connect(self.save_changes)
         self.layout.addWidget(self.save_btn)
 
         self.setLayout(self.layout)
 
+    # =================== Profile Picture ===================
     def change_picture(self):
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Select Profile Picture", "", "Images (*.png *.jpg *.jpeg *.bmp)"
@@ -83,10 +89,36 @@ class SettingsWindow(QWidget):
             conn.commit()
             conn.close()
 
+    # =================== Theme Handling ===================
+    def on_theme_change(self, text):
+        self.theme = text.lower()
+        self.apply_theme()
+
+    def apply_theme(self):
+        if self.theme == "dark":
+            self.setStyleSheet("""
+                QWidget { background-color: #36393f; color: #ffffff; }
+                QLineEdit { background-color: #2f3136; color: #ffffff; border: 1px solid #202225; padding: 5px; border-radius: 5px; }
+                QLabel { color: #ffffff; }
+                QPushButton { background-color: #5865F2; color: white; border-radius: 5px; padding: 6px; }
+                QPushButton:hover { background-color: #4752c4; }
+                QComboBox { background-color: #2f3136; color: #ffffff; border: 1px solid #202225; padding: 3px; border-radius: 5px; }
+            """)
+        else:
+            self.setStyleSheet("""
+                QWidget { background-color: #f6f6f6; color: #2c2f33; }
+                QLineEdit { background-color: #ffffff; color: #2c2f33; border: 1px solid #dcdcdc; padding: 5px; border-radius: 5px; }
+                QLabel { color: #2c2f33; }
+                QPushButton { background-color: #5865F2; color: white; border-radius: 5px; padding: 6px; }
+                QPushButton:hover { background-color: #4752c4; }
+                QComboBox { background-color: #ffffff; color: #2c2f33; border: 1px solid #dcdcdc; padding: 3px; border-radius: 5px; }
+            """)
+
+    # =================== Save Settings ===================
     def save_changes(self):
         new_username = self.username_edit.text().strip()
         new_password = self.password_edit.text().strip()
-        new_theme = self.theme_combo.currentText().lower()
+        new_theme = self.theme
 
         if not new_username or not new_password:
             QMessageBox.warning(self, "Error", "Username and password cannot be empty!")

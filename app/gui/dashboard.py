@@ -24,7 +24,7 @@ class DashboardWindow(QWidget):
 
         self.init_ui()
         self.setMinimumSize(1200, 700)
-        self.apply_theme()  # Apply user's saved theme
+        self.apply_theme()  # Apply saved theme
 
     # =================== UI ===================
     def init_ui(self):
@@ -202,7 +202,6 @@ class DashboardWindow(QWidget):
         self.settings_window.show()
 
     def apply_theme(self, theme=None):
-        from app.database import database
         db_path = os.path.join(os.path.dirname(__file__), "../database/piyugo.db")
         conn = sqlite3.connect(db_path)
         cursor = conn.cursor()
@@ -211,10 +210,23 @@ class DashboardWindow(QWidget):
         conn.close()
 
         current_theme = theme or (result[0] if result else "light")
+
         if current_theme == "dark":
-            self.setStyleSheet("background-color: #2b2b2b; color: #f0f0f0;")
+            # Discord Dark
+            self.setStyleSheet("""
+                QWidget { background-color: #36393f; color: #ffffff; }
+                QLineEdit, QTextEdit, QComboBox, QListWidget { background-color: #2f3136; color: #ffffff; border: 1px solid #202225; }
+                QPushButton { background-color: #5865F2; color: white; border-radius: 5px; padding: 5px; }
+                QPushButton:hover { background-color: #4752c4; }
+            """)
         else:
-            self.setStyleSheet("background-color: #B0E4CC; color: #091413;")
+            # Discord Light
+            self.setStyleSheet("""
+                QWidget { background-color: #f6f6f6; color: #2c2f33; }
+                QLineEdit, QTextEdit, QComboBox, QListWidget { background-color: #ffffff; color: #2c2f33; border: 1px solid #dcdcdc; }
+                QPushButton { background-color: #5865F2; color: white; border-radius: 5px; padding: 5px; }
+                QPushButton:hover { background-color: #4752c4; }
+            """)
 
     def logout(self):
         from .login import LoginWindow
