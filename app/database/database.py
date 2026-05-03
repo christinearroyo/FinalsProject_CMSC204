@@ -3,7 +3,6 @@ import os
 
 DB_PATH = os.path.join(os.path.dirname(__file__), "piyugo.db")
 
-# Initialize DB
 def init_db():
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()
@@ -21,7 +20,6 @@ def init_db():
 
 init_db()
 
-# User functions
 def create_user(username, password):
     conn = sqlite3.connect(DB_PATH)
     cursor = conn.cursor()

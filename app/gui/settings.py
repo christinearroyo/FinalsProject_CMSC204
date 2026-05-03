@@ -15,12 +15,11 @@ class SettingsWindow(QWidget):
         self.theme = "light"  # default
         self.db_path = os.path.join(os.path.dirname(__file__), "../database/piyugo.db")
         self.init_ui()
-        self.apply_theme()  # Apply current theme
+        self.apply_theme() 
 
     def init_ui(self):
         self.layout = QVBoxLayout()
 
-        # Ensure profile_pic column exists
         conn = sqlite3.connect(self.db_path)
         cursor = conn.cursor()
         cursor.execute("PRAGMA table_info(users)")
@@ -39,7 +38,6 @@ class SettingsWindow(QWidget):
 
         self.theme = theme
 
-        # Profile pic
         self.pic_label = QLabel()
         self.pic_label.setFixedSize(100, 100)
         self.pic_label.setStyleSheet("border: 1px solid black;")
@@ -51,7 +49,6 @@ class SettingsWindow(QWidget):
         self.change_pic_btn.clicked.connect(self.change_picture)
         self.layout.addWidget(self.change_pic_btn)
 
-        # Username & password
         self.layout.addWidget(QLabel("Username:"))
         self.username_edit = QLineEdit(username)
         self.layout.addWidget(self.username_edit)
@@ -61,7 +58,6 @@ class SettingsWindow(QWidget):
         self.password_edit.setEchoMode(QLineEdit.Password)
         self.layout.addWidget(self.password_edit)
 
-        # Theme selection
         self.layout.addWidget(QLabel("Select Theme:"))
         self.theme_combo = QComboBox()
         self.theme_combo.addItems(["Light", "Dark"])
@@ -69,14 +65,12 @@ class SettingsWindow(QWidget):
         self.theme_combo.currentTextChanged.connect(self.on_theme_change)
         self.layout.addWidget(self.theme_combo)
 
-        # Save button
         self.save_btn = QPushButton("Save Changes")
         self.save_btn.clicked.connect(self.save_changes)
         self.layout.addWidget(self.save_btn)
 
         self.setLayout(self.layout)
 
-    # =================== Profile Picture ===================
     def change_picture(self):
         file_path, _ = QFileDialog.getOpenFileName(
             self, "Select Profile Picture", "", "Images (*.png *.jpg *.jpeg *.bmp)"
@@ -89,7 +83,6 @@ class SettingsWindow(QWidget):
             conn.commit()
             conn.close()
 
-    # =================== Theme Handling ===================
     def on_theme_change(self, text):
         self.theme = text.lower()
         self.apply_theme()
@@ -114,7 +107,6 @@ class SettingsWindow(QWidget):
                 QComboBox { background-color: #ffffff; color: #2c2f33; border: 1px solid #dcdcdc; padding: 3px; border-radius: 5px; }
             """)
 
-    # =================== Save Settings ===================
     def save_changes(self):
         new_username = self.username_edit.text().strip()
         new_password = self.password_edit.text().strip()
