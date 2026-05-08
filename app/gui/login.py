@@ -2,7 +2,7 @@ from PyQt5.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QLineEdit,
     QPushButton, QMessageBox, QHBoxLayout, QFrame, QCheckBox
 )
-from PyQt5.QtCore import Qt, QRect
+from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QPixmap, QIcon
 
 from app.database import database
@@ -29,7 +29,7 @@ class LoginWindow(QWidget):
         root_layout.setContentsMargins(0, 0, 0, 0)
         root_layout.setSpacing(0)
 
-        # ================= LEFT PANEL (FEATURE IMAGE FULLSCREEN) =================
+        # ================= LEFT PANEL =================
         self.left_panel = QFrame()
         left_layout = QVBoxLayout()
         left_layout.setContentsMargins(0, 0, 0, 0)
@@ -44,7 +44,9 @@ class LoginWindow(QWidget):
             self.featured_image.setScaledContents(True)
         else:
             self.featured_image.setText("Featured Image")
-            self.featured_image.setStyleSheet("color:white; font-size:18px;")
+            self.featured_image.setStyleSheet(
+                "color:white; font-size:18px;"
+            )
 
         left_layout.addWidget(self.featured_image)
         self.left_panel.setLayout(left_layout)
@@ -55,7 +57,7 @@ class LoginWindow(QWidget):
         right_layout.setAlignment(Qt.AlignCenter)
         right_layout.setSpacing(10)
 
-        # ================= BRANDING (CENTERED LOGO + TEXT) =================
+        # ================= BRANDING =================
         branding_layout = QVBoxLayout()
         branding_layout.setAlignment(Qt.AlignCenter)
         branding_layout.setSpacing(6)
@@ -69,21 +71,35 @@ class LoginWindow(QWidget):
         if not logo_pix.isNull():
             size = 110
             logo.setPixmap(
-                logo_pix.scaled(size, size, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+                logo_pix.scaled(
+                    size,
+                    size,
+                    Qt.KeepAspectRatio,
+                    Qt.SmoothTransformation
+                )
             )
         else:
             logo.setText("LOGO")
-            logo.setStyleSheet("color:white; font-size:18px;")
+            logo.setStyleSheet(
+                "color:white; font-size:18px;"
+            )
 
         # TITLE
         title = QLabel("PiYuGo")
         title.setAlignment(Qt.AlignCenter)
-        title.setStyleSheet("font-size: 32px; font-weight: bold; color: white;")
+        title.setStyleSheet("""
+            font-size: 32px;
+            font-weight: bold;
+            color: white;
+        """)
 
         # QUOTE
         quote = QLabel('"Navigate smarter, travel faster."')
         quote.setAlignment(Qt.AlignCenter)
-        quote.setStyleSheet("color: #b9bbbe; font-size: 12px;")
+        quote.setStyleSheet("""
+            color: #b9bbbe;
+            font-size: 12px;
+        """)
 
         branding_layout.addWidget(logo)
         branding_layout.addWidget(title)
@@ -97,28 +113,44 @@ class LoginWindow(QWidget):
         card_layout.setSpacing(12)
 
         section = QLabel("Login Account")
-        section.setStyleSheet("color:white; font-size:14px; font-weight:bold;")
+        section.setStyleSheet("""
+            color:white;
+            font-size:14px;
+            font-weight:bold;
+        """)
 
         # INPUTS
         self.username_input = QLineEdit()
-        self.username_input.setPlaceholderText("Email or Username")
+        self.username_input.setPlaceholderText(
+            "Email or Username"
+        )
 
         self.password_input = QLineEdit()
-        self.password_input.setPlaceholderText("Password")
-        self.password_input.setEchoMode(QLineEdit.Password)
+        self.password_input.setPlaceholderText(
+            "Password"
+        )
+        self.password_input.setEchoMode(
+            QLineEdit.Password
+        )
 
         # SHOW PASSWORD
         self.show_pass = QCheckBox("Show Password")
-        self.show_pass.stateChanged.connect(self.toggle_password)
+        self.show_pass.stateChanged.connect(
+            self.toggle_password
+        )
 
         # BUTTONS
         btn_layout = QHBoxLayout()
 
         self.login_button = QPushButton("Login")
-        self.login_button.clicked.connect(self.login)
+        self.login_button.clicked.connect(
+            self.login
+        )
 
         self.signup_button = QPushButton("Sign Up")
-        self.signup_button.clicked.connect(self.open_signup)
+        self.signup_button.clicked.connect(
+            self.open_signup
+        )
 
         btn_layout.addWidget(self.login_button)
         btn_layout.addWidget(self.signup_button)
@@ -132,14 +164,14 @@ class LoginWindow(QWidget):
 
         self.card.setLayout(card_layout)
 
-        # ================= RIGHT SIDE BUILD =================
+        # ================= BUILD RIGHT SIDE =================
         right_layout.addLayout(branding_layout)
         right_layout.addSpacing(15)
         right_layout.addWidget(self.card)
 
         self.right_panel.setLayout(right_layout)
 
-        # ================= SPLIT =================
+        # ================= SPLIT SCREEN =================
         root_layout.addWidget(self.left_panel, 3)
         root_layout.addWidget(self.right_panel, 2)
 
@@ -148,9 +180,13 @@ class LoginWindow(QWidget):
     # ================= PASSWORD TOGGLE =================
     def toggle_password(self):
         if self.show_pass.isChecked():
-            self.password_input.setEchoMode(QLineEdit.Normal)
+            self.password_input.setEchoMode(
+                QLineEdit.Normal
+            )
         else:
-            self.password_input.setEchoMode(QLineEdit.Password)
+            self.password_input.setEchoMode(
+                QLineEdit.Password
+            )
 
     # ================= THEME =================
     def apply_theme(self):
@@ -196,6 +232,27 @@ class LoginWindow(QWidget):
             QCheckBox {
                 color: #b9bbbe;
             }
+
+            QMessageBox {
+                background-color: #2f3136;
+            }
+
+            QMessageBox QLabel {
+                color: white;
+                font-size: 13px;
+            }
+
+            QMessageBox QPushButton {
+                background-color: #5865F2;
+                color: white;
+                border-radius: 6px;
+                padding: 6px 12px;
+                min-width: 70px;
+            }
+
+            QMessageBox QPushButton:hover {
+                background-color: #4752c4;
+            }
         """)
 
     # ================= LOGIN =================
@@ -207,19 +264,37 @@ class LoginWindow(QWidget):
 
         if database.check_user(username, password):
             current_user = username
-            QMessageBox.information(self, "Success", f"Welcome {username}!")
-            self.open_dashboard()
-        else:
-            QMessageBox.warning(self, "Error", "Invalid username or password!")
 
+            QMessageBox.information(
+                self,
+                "Success",
+                f"Welcome {username}!"
+            )
+
+            self.open_dashboard()
+
+        else:
+            QMessageBox.warning(
+                self,
+                "Error",
+                "Invalid username or password!"
+            )
+
+    # ================= OPEN SIGNUP =================
     def open_signup(self):
         from .signup import SignupWindow
+
         self.signup_window = SignupWindow()
         self.signup_window.show()
         self.close()
 
+    # ================= OPEN DASHBOARD =================
     def open_dashboard(self):
         from app.gui.dashboard import DashboardWindow
-        self.dashboard = DashboardWindow(current_user)
+
+        self.dashboard = DashboardWindow(
+            current_user
+        )
+
         self.dashboard.show()
         self.close()

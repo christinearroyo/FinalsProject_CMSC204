@@ -4,13 +4,16 @@ import networkx as nx
 import folium
 
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-MAP_PATH = os.path.join(BASE_DIR, "../maps/map.osm")
+BASE_DIR = os.path.dirname(
+    os.path.abspath(__file__)
+)
+
+MAP_PATH = os.path.join(
+    BASE_DIR,
+    "../maps/map.osm"
+)
 
 
-# -----------------------------
-# CAMPUS BUILDINGS
-# -----------------------------
 campus_buildings = {
     "Gate1": [14.261641, 121.397952],
     "Gate2": [14.263746, 121.398545],
@@ -45,7 +48,6 @@ campus_buildings = {
 }
 
 
-# Only these can be walked on
 WALKABLE_TYPES = {
     "footway",
     "path",
@@ -56,9 +58,7 @@ WALKABLE_TYPES = {
 }
 
 
-# -----------------------------
-# LOAD WALKABLE CAMPUS MAP
-# -----------------------------
+# ================= LOAD GRAPH =================
 def load_campus_map():
 
     G = ox.graph_from_xml(
@@ -66,55 +66,76 @@ def load_campus_map():
         simplify=True
     )
 
-    G = ox.distance.add_edge_lengths(G)
+    G = ox.distance.add_edge_lengths(
+        G
+    )
 
     G = G.to_undirected()
 
-    # Remove non-walkable edges
     edges_to_remove = []
 
-    for u, v, k, data in G.edges(keys=True, data=True):
+    for u, v, k, data in G.edges(
+        keys=True,
+        data=True
+    ):
 
-        highway = data.get("highway")
+        highway = data.get(
+            "highway"
+        )
 
-        if isinstance(highway, list):
-            allowed = any(h in WALKABLE_TYPES for h in highway)
+        if isinstance(
+            highway,
+            list
+        ):
+
+            allowed = any(
+                h in WALKABLE_TYPES
+                for h in highway
+            )
+
         else:
-            allowed = highway in WALKABLE_TYPES
+
+            allowed = (
+                highway
+                in WALKABLE_TYPES
+            )
 
         if not allowed:
-            edges_to_remove.append((u, v, k))
+
+            edges_to_remove.append(
+                (u, v, k)
+            )
 
     for edge in edges_to_remove:
-        if G.has_edge(*edge):
-            G.remove_edge(*edge)
 
-    # Remove disconnected nodes
-    G.remove_nodes_from(list(nx.isolates(G)))
+        if G.has_edge(
+            *edge
+        ):
+
+            G.remove_edge(
+                *edge
+            )
+
+    G.remove_nodes_from(
+        list(
+            nx.isolates(
+                G
+            )
+        )
+    )
 
     return G
 
 
-# -----------------------------
-# SNAP TO REAL WALKABLE ROAD
-# -----------------------------
-def snap_to_road(graph, lat, lon):
+# ================= ROUTING =================
+def find_route(
+    graph,
+    start_lat,
+    start_lon,
+    end_lat,
+    end_lon
+):
 
-    node = ox.distance.nearest_nodes(
-        graph,
-        X=lon,
-        Y=lat
-    )
-
-    return node
-
-
-# -----------------------------
-# FIND WALKABLE ROUTE
-# -----------------------------
-def find_route(graph, start_lat, start_lon, end_lat, end_lon):
-
-    # Snap both points to walkable nodes
     start_node = ox.distance.nearest_nodes(
         graph,
         X=start_lon,
@@ -127,7 +148,6 @@ def find_route(graph, start_lat, start_lon, end_lat, end_lon):
         Y=end_lat
     )
 
-    # Road network route
     road_route = nx.shortest_path(
         graph,
         source=start_node,
@@ -136,32 +156,67 @@ def find_route(graph, start_lat, start_lon, end_lat, end_lon):
         method="dijkstra"
     )
 
-    # Return everything needed
     return {
         "route": road_route,
-        "start_pin": (start_lat, start_lon),
-        "end_pin": (end_lat, end_lon),
+
+        "start_pin": (
+            start_lat,
+            start_lon
+        ),
+
+        "end_pin": (
+            end_lat,
+            end_lon
+        ),
+
         "start_snap": (
             graph.nodes[start_node]["y"],
             graph.nodes[start_node]["x"]
         ),
+
         "end_snap": (
             graph.nodes[end_node]["y"],
             graph.nodes[end_node]["x"]
         )
     }
-# -----------------------------
-# CREATE ROUTE MAP
-# -----------------------------
+
+
+# ================= MAP RENDER =================
 def create_route_map(
     graph,
     route=None,
     start_name=None,
     end_name=None,
-    zoom_start=18,
+    center=None,
+    zoom_start=17,
     single_marker=None
 ):
 
+    # default center
+    if center is None:
+
+        avg_lat = sum(
+            v[0]
+            for v in campus_buildings.values()
+        ) / len(campus_buildings)
+
+        avg_lon = sum(
+            v[1]
+            for v in campus_buildings.values()
+        ) / len(campus_buildings)
+
+        center = (
+            avg_lat,
+            avg_lon
+        )
+
+    # create map
+    m = folium.Map(
+        location=center,
+        zoom_start=zoom_start
+    )
+
+    # route drawing
     if route:
 
         road_nodes = route["route"]
@@ -175,67 +230,57 @@ def create_route_map(
         ]
 
         start_pin = route["start_pin"]
+
         end_pin = route["end_pin"]
 
         start_snap = route["start_snap"]
+
         end_snap = route["end_snap"]
 
-        m = folium.Map(
-            location=start_pin,
-            zoom_start=zoom_start
-        )
-
-        # Connector: start pin -> road
         folium.PolyLine(
             [start_pin, start_snap],
             weight=4,
             dash_array="5,5"
         ).add_to(m)
 
-        # Main walkable road route
         folium.PolyLine(
             road_coords,
             weight=6
         ).add_to(m)
 
-        # Connector: road -> exact destination
         folium.PolyLine(
             [end_snap, end_pin],
             weight=4,
             dash_array="5,5"
         ).add_to(m)
 
-        # Markers
         folium.Marker(
             start_pin,
-            popup=f"Start: {start_name}",
-            icon=folium.Icon(color="green")
+            popup="Start",
+            icon=folium.Icon(
+                color="green"
+            )
         ).add_to(m)
 
         folium.Marker(
             end_pin,
-            popup=f"Destination: {end_name}",
-            icon=folium.Icon(color="red")
+            popup="Destination",
+            icon=folium.Icon(
+                color="red"
+            )
         ).add_to(m)
 
-    else:
-        avg_lat = sum(v[0] for v in campus_buildings.values()) / len(campus_buildings)
-        avg_lon = sum(v[1] for v in campus_buildings.values()) / len(campus_buildings)
+    # searched marker
+    if single_marker:
 
-        m = folium.Map(
-            location=[avg_lat, avg_lon],
-            zoom_start=17
-        )
+        lat, lon, name = single_marker
 
-        if single_marker:
-            lat, lon, name = single_marker
+        folium.Marker(
+            [lat, lon],
+            popup=name
+        ).add_to(m)
 
-            folium.Marker(
-                [lat, lon],
-                popup=name
-            ).add_to(m)
-
-    # Buildings
+    # all campus markers
     for name, coords in campus_buildings.items():
 
         folium.CircleMarker(
@@ -245,6 +290,10 @@ def create_route_map(
             popup=name
         ).add_to(m)
 
-    m.save("route.html")
+    output_file = "route.html"
 
-    return "route.html"
+    m.save(
+        output_file
+    )
+
+    return output_file

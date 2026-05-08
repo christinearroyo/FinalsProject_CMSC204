@@ -3,46 +3,84 @@ import sqlite3
 
 from PyQt5.QtGui import QIcon
 from PyQt5.QtWidgets import (
-    QWidget, QHBoxLayout, QVBoxLayout, QLabel, QComboBox, QPushButton,
-    QTextEdit, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
-    QSizePolicy
+    QTabWidget, QWidget, QHBoxLayout, QVBoxLayout, QLabel,
+    QComboBox, QPushButton, QTextEdit,
+    QLineEdit, QListWidget, QListWidgetItem,
+    QMessageBox, QSizePolicy
 )
 from PyQt5.QtWebEngineWidgets import QWebEngineView
 from PyQt5.QtCore import Qt, QUrl
 
-from app.gui.navigation import load_campus_map, find_route, create_route_map, campus_buildings
+from app.gui.navigation import (
+    load_campus_map,
+    find_route,
+    create_route_map,
+    campus_buildings
+)
+
 from app.gui.campus_ai import CampusAI
 
 
 class DashboardWindow(QWidget):
+
     def __init__(self, current_user):
         super().__init__()
-        self.current_user = current_user
 
-        self.setWindowTitle(f"Campus Navigation - PiYuGo ni Mel [{self.current_user}]")
+        self.current_user = current_user
+        self.theme_mode = "dark"
+
+        self.db_path = os.path.join(
+            os.path.dirname(__file__),
+            "../database/piyugo.db"
+        )
+
+        self.setWindowTitle(f"Campus Navigation - PiYuGo [{self.current_user}]")
+        self.setWindowIcon(QIcon("app/assets/logo.png"))
+
         self.graph = load_campus_map()
         self.ai = CampusAI()
-        self.favorites = set()
+
         self.current_route = []
         self.map_center = None
         self.zoom_level = 17
+        self.current_marker = None
 
-        self.setWindowIcon(QIcon("app/assets/logo.png"))
+        self.init_db()
         self.init_ui()
 
-        # start maximized but still resizable
-        self.setWindowState(self.windowState() | Qt.WindowMaximized)
+        self.load_favorites()
+        self.load_archived()
 
+        self.setWindowState(self.windowState() | Qt.WindowMaximized)
         self.setMinimumSize(1100, 650)
+
         self.apply_theme()
 
-    # =================== UI ===================
+    # ================= DATABASE =================
+    def init_db(self):
+        conn = sqlite3.connect(self.db_path)
+        cursor = conn.cursor()
+
+        cursor.execute("""
+            CREATE TABLE IF NOT EXISTS favorites (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                username TEXT,
+                name TEXT,
+                lat REAL,
+                lon REAL,
+                status TEXT DEFAULT 'active'
+            )
+        """)
+
+        conn.commit()
+        conn.close()
+
+    # ================= UI =================
     def init_ui(self):
 
         self.webview = QWebEngineView()
         self.webview.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
 
-        # ================= CONTROLS =================
         self.start_combo = QComboBox()
         self.end_combo = QComboBox()
         self.start_combo.addItems(campus_buildings.keys())
@@ -53,9 +91,14 @@ class DashboardWindow(QWidget):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("Search building...")
 
-        self.add_fav_btn = QPushButton("Add to Favorites")
+        self.add_fav_btn = QPushButton("Add Favorite")
+        self.delete_fav_btn = QPushButton("Delete")
 
         self.fav_list = QListWidget()
+        self.archive_list = QListWidget()
+
+        self.restore_btn = QPushButton("Restore")
+        self.delete_archive_btn = QPushButton("Delete")
 
         self.zoom_in_btn = QPushButton("Zoom In")
         self.zoom_out_btn = QPushButton("Zoom Out")
@@ -64,63 +107,58 @@ class DashboardWindow(QWidget):
         self.chat_display = QTextEdit()
         self.chat_display.setReadOnly(True)
 
-        # 🔥 compact chat input
         self.chat_input = QLineEdit()
         self.chat_input.setPlaceholderText("Ask Manuel...")
-        self.chat_input.setMinimumHeight(28)
-        self.chat_input.setMaximumHeight(30)
-        self.chat_input.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
 
         self.settings_btn = QPushButton("Settings")
         self.logout_btn = QPushButton("Logout")
 
-        # ================= SMALLER UI SCALE =================
-        buttons = [
-            self.route_btn, self.add_fav_btn,
-            self.zoom_in_btn, self.zoom_out_btn,
-            self.reset_btn, self.settings_btn, self.logout_btn
-        ]
+        # ================= TABS =================
+        fav_tab = QWidget()
+        fav_layout = QVBoxLayout()
+        fav_layout.addWidget(QLabel("Favorites"))
+        fav_layout.addWidget(self.fav_list)
+        fav_layout.addWidget(self.add_fav_btn)
+        fav_layout.addWidget(self.delete_fav_btn)
+        fav_tab.setLayout(fav_layout)
 
-        inputs = [
-            self.start_combo, self.end_combo,
-            self.search_input
-        ]
+        archive_tab = QWidget()
+        archive_layout = QVBoxLayout()
+        archive_layout.addWidget(QLabel("Archive"))
+        archive_layout.addWidget(self.archive_list)
+        archive_layout.addWidget(self.restore_btn)
+        archive_layout.addWidget(self.delete_archive_btn)
+        archive_tab.setLayout(archive_layout)
 
-        for b in buttons:
-            b.setMinimumHeight(36)
-            b.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-
-        for i in inputs:
-            i.setMinimumHeight(32)
-            i.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Fixed)
-
-        self.chat_display.setMinimumHeight(160)
-        self.fav_list.setMinimumHeight(100)
+        self.tabs = QTabWidget()
+        self.tabs.addTab(fav_tab, "Favorites")
+        self.tabs.addTab(archive_tab, "Archive")
 
         # ================= SIGNALS =================
         self.route_btn.clicked.connect(self.generate_route)
         self.search_input.returnPressed.connect(self.search_building)
-        self.add_fav_btn.clicked.connect(self.add_favorite)
 
-        self.zoom_in_btn.clicked.connect(lambda: self.change_zoom(1))
-        self.zoom_out_btn.clicked.connect(lambda: self.change_zoom(-1))
-        self.reset_btn.clicked.connect(self.reset_map)
+        self.add_fav_btn.clicked.connect(self.add_favorite)
+        self.delete_fav_btn.clicked.connect(self.delete_favorite)
+
+        self.restore_btn.clicked.connect(self.restore_favorite)
+        self.delete_archive_btn.clicked.connect(self.delete_archive)
+
+        self.fav_list.itemClicked.connect(self.select_favorite)
+        self.archive_list.itemClicked.connect(self.select_archive)
 
         self.chat_input.returnPressed.connect(self.ask_ai)
 
         self.settings_btn.clicked.connect(self.open_settings)
         self.logout_btn.clicked.connect(self.logout)
 
-        self.fav_list.itemClicked.connect(self.select_favorite)
-
-        # ================= SIDEBAR =================
+        # ================= LAYOUT =================
         sidebar = QVBoxLayout()
-        sidebar.setSpacing(6)
 
-        sidebar.addWidget(QLabel("Select Start"))
+        sidebar.addWidget(QLabel("Start"))
         sidebar.addWidget(self.start_combo)
 
-        sidebar.addWidget(QLabel("Select Destination"))
+        sidebar.addWidget(QLabel("Destination"))
         sidebar.addWidget(self.end_combo)
 
         sidebar.addWidget(self.route_btn)
@@ -128,61 +166,53 @@ class DashboardWindow(QWidget):
         sidebar.addWidget(QLabel("Search"))
         sidebar.addWidget(self.search_input)
 
-        sidebar.addWidget(self.add_fav_btn)
-
-        sidebar.addWidget(QLabel("Favorites"))
-        sidebar.addWidget(self.fav_list)
+        sidebar.addWidget(self.tabs)
 
         sidebar.addWidget(QLabel("Controls"))
         sidebar.addWidget(self.zoom_in_btn)
         sidebar.addWidget(self.zoom_out_btn)
         sidebar.addWidget(self.reset_btn)
 
-        sidebar.addWidget(QLabel("Ask Manuel"))
+        sidebar.addWidget(QLabel("Chat"))
         sidebar.addWidget(self.chat_display)
         sidebar.addWidget(self.chat_input)
 
         sidebar.addStretch()
-
         sidebar.addWidget(self.settings_btn)
         sidebar.addWidget(self.logout_btn)
 
-        # ================= MAIN =================
-        main_layout = QHBoxLayout()
-        main_layout.setSpacing(10)
+        main = QHBoxLayout()
+        main.addLayout(sidebar, 1)
+        main.addWidget(self.webview, 4)
 
-        main_layout.addLayout(sidebar, 1)
-        main_layout.addWidget(self.webview, 4)
-
-        self.setLayout(main_layout)
+        self.setLayout(main)
 
         self.load_map()
 
-    # ================= MAP =================
-    def load_map(self, route=None, center=None, zoom=None, single_marker=None):
-        self.current_route = route or []
+    # ================= AI (FIXED MANUEL) =================
+    def ask_ai(self):
+        q = self.chat_input.text().strip()
+        if not q:
+            return
 
-        if center:
-            self.map_center = center
+        self.chat_display.append("You: " + q)
 
-        if zoom:
-            self.zoom_level = zoom
+        result = self.ai.process_question(q)
 
-        if not self.map_center:
-            lat = sum(c[0] for c in campus_buildings.values()) / len(campus_buildings)
-            lon = sum(c[1] for c in campus_buildings.values()) / len(campus_buildings)
-            self.map_center = (lat, lon)
+        if result["type"] == "location":
+            self.chat_display.append(f"Manuel: {result['place']} is here on campus.")
 
-        map_file = create_route_map(
-            self.graph,
-            route=self.current_route,
-            zoom_start=self.zoom_level,
-            single_marker=single_marker
-        )
+        elif result["type"] == "route":
+            self.chat_display.append(
+                f"Manuel: Route from {result['start']} to {result['end']}"
+            )
 
-        self.webview.load(QUrl.fromLocalFile(os.path.abspath(map_file)))
+        else:
+            self.chat_display.append("Manuel: I don’t understand that.")
 
-    # ================= ROUTING =================
+        self.chat_input.clear()
+
+    # ================= ROUTE (RESTORED FIX) =================
     def generate_route(self):
         start = self.start_combo.currentText()
         end = self.end_combo.currentText()
@@ -194,112 +224,240 @@ class DashboardWindow(QWidget):
 
         self.load_map(route=route, center=(s_lat, s_lon))
 
-        self.chat_display.append(f"Manuel: Route from {start} to {end}")
-
-    def change_zoom(self, delta):
-        self.zoom_level = max(10, min(22, self.zoom_level + delta))
-        self.load_map(route=self.current_route, center=self.map_center, zoom=self.zoom_level)
-
-    def reset_map(self):
-        self.current_route = []
-        self.map_center = None
-        self.zoom_level = 17
-        self.load_map()
-
     # ================= SEARCH =================
     def search_building(self):
         name = self.search_input.text()
 
         if name in campus_buildings:
             lat, lon = campus_buildings[name]
-            self.load_map(center=(lat, lon), zoom=19, single_marker=(lat, lon, name))
-        else:
-            self.chat_display.append("Manuel: Building not found 😅")
+            self.load_map(center=(lat, lon), zoom=19,
+                          single_marker=(lat, lon, name))
+
+    # ================= FAVORITES =================
+    def load_favorites(self):
+        self.fav_list.clear()
+
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.cursor()
+
+        cur.execute("""
+            SELECT id, name FROM favorites
+            WHERE username=? AND status='active'
+        """, (self.current_user,))
+
+        for fid, name in cur.fetchall():
+            item = QListWidgetItem(name)
+            item.setData(Qt.UserRole, fid)
+            self.fav_list.addItem(item)
+
+        conn.close()
+
+    def load_archived(self):
+        self.archive_list.clear()
+
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.cursor()
+
+        cur.execute("""
+            SELECT id, name FROM favorites
+            WHERE username=? AND status='archived'
+        """, (self.current_user,))
+
+        for fid, name in cur.fetchall():
+            item = QListWidgetItem(name)
+            item.setData(Qt.UserRole, fid)
+            self.archive_list.addItem(item)
+
+        conn.close()
 
     def add_favorite(self):
         name = self.search_input.text()
+        if name not in campus_buildings:
+            return
 
-        if name in campus_buildings and name not in self.favorites:
-            self.favorites.add(name)
-            self.fav_list.addItem(QListWidgetItem(name))
+        lat, lon = campus_buildings[name]
+
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.cursor()
+
+        cur.execute("""
+            INSERT INTO favorites (username, name, lat, lon)
+            VALUES (?, ?, ?, ?)
+        """, (self.current_user, name, lat, lon))
+
+        conn.commit()
+        conn.close()
+
+        self.load_favorites()
+
+    def delete_favorite(self):
+        item = self.fav_list.currentItem()
+        if not item:
+            return
+
+        fid = item.data(Qt.UserRole)
+
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.cursor()
+
+        cur.execute("UPDATE favorites SET status='archived' WHERE id=?", (fid,))
+
+        conn.commit()
+        conn.close()
+
+        self.load_favorites()
+        self.load_archived()
+
+    def restore_favorite(self):
+        item = self.archive_list.currentItem()
+        if not item:
+            return
+
+        fid = item.data(Qt.UserRole)
+
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.cursor()
+
+        cur.execute("UPDATE favorites SET status='active' WHERE id=?", (fid,))
+
+        conn.commit()
+        conn.close()
+
+        self.load_favorites()
+        self.load_archived()
+
+    def delete_archive(self):
+        item = self.archive_list.currentItem()
+        if not item:
+            return
+
+        fid = item.data(Qt.UserRole)
+
+        conn = sqlite3.connect(self.db_path)
+        cur = conn.cursor()
+
+        cur.execute("DELETE FROM favorites WHERE id=?", (fid,))
+
+        conn.commit()
+        conn.close()
+
+        self.load_archived()
 
     def select_favorite(self, item):
         name = item.text()
         lat, lon = campus_buildings[name]
         self.load_map(center=(lat, lon), zoom=19, single_marker=(lat, lon, name))
 
-    # ================= AI =================
-    def ask_ai(self):
-        q = self.chat_input.text()
-        self.chat_display.append("You: " + q)
+    def select_archive(self, item):
+        self.chat_display.append("Archived: " + item.text())
 
-        result = self.ai.process_question(q)
+    # ================= MAP =================
+    def load_map(self, route=None, center=None, zoom=None, single_marker=None):
 
-        if result["type"] == "route":
-            s = result["start"]
-            e = result["end"]
+        if route is not None:
+            self.current_route = route
 
-            s_lat, s_lon = campus_buildings[s]
-            e_lat, e_lon = campus_buildings[e]
+        if center is not None:
+            self.map_center = center
 
-            route = find_route(self.graph, s_lat, s_lon, e_lat, e_lon)
-            self.load_map(route=route)
+        if zoom is not None:
+            self.zoom_level = zoom
 
-        elif result["type"] == "location":
-            p = result["place"]
-            lat, lon = campus_buildings[p]
-            self.load_map(center=(lat, lon), zoom=19, single_marker=(lat, lon, p))
+        if single_marker is not None:
+            self.current_marker = single_marker
 
-        self.chat_input.clear()
+        if self.map_center is None:
+            lat = sum(v[0] for v in campus_buildings.values()) / len(campus_buildings)
+            lon = sum(v[1] for v in campus_buildings.values()) / len(campus_buildings)
+            self.map_center = (lat, lon)
 
-    # ================= SETTINGS =================
+        map_file = create_route_map(
+            self.graph,
+            route=self.current_route,
+            center=self.map_center,
+            zoom_start=self.zoom_level,
+            single_marker=self.current_marker
+        )
+
+        self.webview.load(QUrl.fromLocalFile(os.path.abspath(map_file)))
+
+    # ================= SETTINGS FIX =================
+    def set_theme(self, mode):
+        self.theme_mode = mode
+        self.apply_theme()
+
     def open_settings(self):
         from .settings import SettingsWindow
         self.settings_window = SettingsWindow(self.current_user)
+        self.settings_window.dashboard = self
         self.settings_window.show()
 
-    # ================= THEME =================
+    # ================= THEME (DISCORD STYLE) =================
     def apply_theme(self):
-        self.setStyleSheet("""
-            QWidget {
-                background-color: #36393f;
-                color: #ffffff;
-                font-size: 12.5px;
-            }
 
-            QLabel {
-                color: #b9bbbe;
-            }
+        if self.theme_mode == "light":
+            bg = "#f2f3f5"
+            panel = "#ffffff"
+            text = "#111"
+        else:
+            bg = "#36393f"
+            panel = "#2f3136"
+            text = "#fff"
 
-            QLineEdit, QTextEdit, QComboBox, QListWidget {
-                background-color: #2f3136;
+        self.setStyleSheet(f"""
+            QWidget {{
+                background: {bg};
+                color: {text};
+            }}
+
+            QLabel {{
+                color: {text};
+            }}
+
+            QTabWidget::pane {{
+                border: none;
+                background: {panel};
+            }}
+
+            QTabBar::tab {{
+                background: {panel};
+                padding: 10px;
+                border-radius: 10px;
+                margin: 2px;
+            }}
+
+            QTabBar::tab:selected {{
+                background: #5865F2;
                 color: white;
-                border: 1px solid #202225;
-                border-radius: 6px;
-                padding: 5px;
-            }
+            }}
 
-            QPushButton {
-                background-color: #5865F2;
+            QLineEdit, QTextEdit, QListWidget, QComboBox {{
+                background: {panel};
+                color: {text};
+                border: none;
+                border-radius: 10px;
+                padding: 10px;
+            }}
+
+            QPushButton {{
+                background: #5865F2;
                 color: white;
-                border-radius: 6px;
-                padding: 6px;
-            }
+                border-radius: 12px;
+                padding: 10px;
+                font-size: 14px;
+            }}
 
-            QPushButton:hover {
-                background-color: #4752c4;
-            }
+            QPushButton:hover {{
+                background: #4752c4;
+            }}
         """)
 
+    # ================= LOGOUT =================
     def logout(self):
-        from .login import LoginWindow
-
-        reply = QMessageBox.question(
-            self, "Logout", "Are you sure you want to logout?",
-            QMessageBox.Yes | QMessageBox.No
-        )
-
+        reply = QMessageBox.question(self, "Logout", "Are you sure?",
+                                     QMessageBox.Yes | QMessageBox.No)
         if reply == QMessageBox.Yes:
+            from .login import LoginWindow
             self.login_window = LoginWindow()
             self.login_window.show()
             self.close()

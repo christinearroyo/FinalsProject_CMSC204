@@ -1,7 +1,6 @@
 import sys
 from PyQt5.QtCore import Qt, QCoreApplication
 
-# ✅ MUST BE FIRST (BEFORE QApplication OR ANY WIDGET IMPORT)
 QCoreApplication.setAttribute(Qt.AA_ShareOpenGLContexts)
 
 from PyQt5.QtWidgets import QApplication
