@@ -199,16 +199,53 @@ class DashboardWindow(QWidget):
 
         result = self.ai.process_question(q)
 
+        # ================= LOCATION =================
         if result["type"] == "location":
-            self.chat_display.append(f"Manuel: {result['place']} is here on campus.")
+            place = result["place"]
 
-        elif result["type"] == "route":
             self.chat_display.append(
-                f"Manuel: Route from {result['start']} to {result['end']}"
+                f"Manuel: {place} is located on campus. "
+                f"You can tap it on the map to view details."
             )
 
+            lat, lon = campus_buildings[place]
+            self.load_map(center=(lat, lon), zoom=19, single_marker=(lat, lon, place))
+
+        # ================= ROUTE =================
+        elif result["type"] == "route":
+            start = result["start"]
+            end = result["end"]
+
+            self.chat_display.append(
+                f"Manuel: I found a route from {start} to {end}. "
+                f"Displaying it on the map now."
+            )
+
+            s_lat, s_lon = campus_buildings[start]
+            e_lat, e_lon = campus_buildings[end]
+
+            route = find_route(self.graph, s_lat, s_lon, e_lat, e_lon)
+            self.load_map(route=route, center=(s_lat, s_lon))
+
+        # ================= ENHANCED FALLBACK =================
         else:
-            self.chat_display.append("Manuel: I don’t understand that.")
+            lower_q = q.lower()
+
+            if "where is" in lower_q:
+                self.chat_display.append(
+                    "Manuel: Try typing the exact building name, like 'CCS' or 'Library'."
+                )
+
+            elif "help" in lower_q:
+                self.chat_display.append(
+                    "Manuel: You can ask me for routes like 'CCS to Library' or "
+                    "ask where a building is located."
+                )
+
+            else:
+                self.chat_display.append(
+                    "Manuel: I’m not sure I understand. Try asking about a building or a route."
+                )
 
         self.chat_input.clear()
 

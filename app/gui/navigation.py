@@ -58,7 +58,7 @@ WALKABLE_TYPES = {
 }
 
 
-# ================= LOAD GRAPH =================
+# Load and preprocess campus map
 def load_campus_map():
 
     G = ox.graph_from_xml(
@@ -127,7 +127,7 @@ def load_campus_map():
     return G
 
 
-# ================= ROUTING =================
+# Route finding using Dijkstra's algorithm
 def find_route(
     graph,
     start_lat,
